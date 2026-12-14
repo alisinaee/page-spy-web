@@ -8,6 +8,9 @@ interface SystemContentProps {
   data: SpySystem.DataItem[];
 }
 
+/** Sent by LOGSPY devices: titled sections of label/value rows. */
+type SystemDetails = Record<string, Record<string, string>>;
+
 const Section = ({
   title,
   children,
@@ -67,6 +70,23 @@ const SystemContent = memo(({ data }: SystemContentProps) => {
   const { t } = useTranslation();
   const { features = {}, system } = data[0] || {};
   const clientInfo = useMemo(() => parseUserAgent(system?.ua), [system]);
+  const details = (system as { details?: SystemDetails } | undefined)?.details;
+
+  if (details) {
+    return (
+      <div className="system-content mx-auto max-w-3xl">
+        {Object.entries(details).map(([section, rows]) => (
+          <Section key={section} title={section}>
+            {Object.entries(rows || {}).map(([label, value]) => (
+              <Row key={label} label={label}>
+                {String(value)}
+              </Row>
+            ))}
+          </Section>
+        ))}
+      </div>
+    );
+  }
 
   return (
     <div className="system-content mx-auto max-w-3xl">

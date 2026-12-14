@@ -3,12 +3,14 @@ WORKDIR /src
 
 COPY package.json yarn.lock .npmrc ./
 COPY scripts/public-files.sh ./scripts/public-files.sh
+# Optional deps carry the native lightningcss and Tailwind binaries; keep them.
 RUN yarn install --frozen-lockfile
 
-ARG CACHEBUST=1
 COPY . .
-RUN node scripts/patch-sdk-network.mjs public/page-spy/index.min.js \
-  && yarn build:client
+# When the arg is empty it must stay unset: Vite lets an empty process env var
+# beat the value in .env.
+ARG VITE_BRAND_NAME
+RUN if [ -n "$VITE_BRAND_NAME" ]; then export VITE_BRAND_NAME; else unset VITE_BRAND_NAME; fi && yarn build:client
 
 FROM golang:1.23 AS backend
 WORKDIR /app
@@ -16,7 +18,6 @@ WORKDIR /app
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/main.go ./
-ARG CACHEBUST=1
 COPY --from=client /src/dist ./dist
 RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main .
 
@@ -24,4 +25,3 @@ FROM alpine:latest
 WORKDIR /app
 COPY --from=backend /app/main /app/main
 CMD ["/app/main"]
-

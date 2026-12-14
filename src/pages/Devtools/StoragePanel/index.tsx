@@ -34,6 +34,11 @@ export const StoragePanel = () => {
 
   useEffect(() => setSelected(null), [activeTab]);
 
+  // A LOGSPY device only answers `refresh`, it does not push app storage.
+  useEffect(() => {
+    if (activeTab === 'AppStorage') refresh('AppStorage');
+  }, [activeTab, refresh]);
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <PanelToolbar

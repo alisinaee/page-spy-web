@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import copy from 'copy-to-clipboard';
 import { deleteSpyLog, getSpyLogs } from '@/apis';
+import { parseUserAgent } from '@/utils/brand';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -210,6 +211,7 @@ const RecordingCard = ({
       </code>
       {rec.project && <span className="truncate">{rec.project}</span>}
       <span>{formatSize(rec.size)}</span>
+      <Platform userAgent={rec.userAgent} />
     </div>
     <div className="text-xs text-muted-foreground">
       <time dateTime={rec.createdAt} title={formatAbsolute(rec.createdAt)}>
@@ -222,6 +224,22 @@ const RecordingCard = ({
     <RowActions rec={rec} actions={actions} />
   </Card>
 );
+
+const Platform = ({ userAgent }: { userAgent: string }) => {
+  if (!userAgent) return null;
+  const { os, browser } = parseUserAgent(userAgent);
+  if (os.type === 'unknown' && browser.type === 'unknown') return null;
+  return (
+    <span className="flex min-w-0 items-center gap-1">
+      <img src={os.logo} alt="" className="size-4 shrink-0 object-contain" />
+      <span className="truncate">
+        {[os.name, browser.type === 'logspy' ? browser.name : '']
+          .filter(Boolean)
+          .join(' · ')}
+      </span>
+    </span>
+  );
+};
 
 const RecordingsTable = ({
   list,
@@ -261,7 +279,12 @@ const RecordingsTable = ({
                 <TableCell className="font-mono text-xs">
                   {rec.deviceId || '--'}
                 </TableCell>
-                <TableCell>{rec.project || '--'}</TableCell>
+                <TableCell>
+                  <div>{rec.project || '--'}</div>
+                  <div className="text-xs text-muted-foreground">
+                    <Platform userAgent={rec.userAgent} />
+                  </div>
+                </TableCell>
                 <TableCell>
                   <div>{formatRelative(rec.createdAt, locale)}</div>
                   <div className="font-mono text-xs text-muted-foreground">

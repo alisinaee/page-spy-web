@@ -3,7 +3,7 @@ WORKDIR /src
 
 COPY package.json yarn.lock .npmrc ./
 COPY scripts/public-files.sh ./scripts/public-files.sh
-RUN yarn install --frozen-lockfile
+RUN yarn install --frozen-lockfile --ignore-optional
 
 ARG CACHEBUST=1
 COPY . .

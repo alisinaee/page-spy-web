@@ -17,7 +17,8 @@ import '@huolala-tech/react-json-view/dist/style.css';
 import { throttle } from 'lodash-es';
 import { CUSTOM_EVENT } from '@/store/socket-message/socket';
 import { SpyClient } from '@huolala-tech/page-spy-types';
-import { isBrowser } from '@/store/platform-config';
+import { isBrowser, isLogspy } from '@/store/platform-config';
+import type { ClientBrowserType } from '@/utils/brand';
 import { useShallow } from 'zustand/react/shallow';
 import {
   downloadDeviceSession,
@@ -80,7 +81,7 @@ const MENU_COMPONENTS: Record<
   {
     component: React.FC;
     visible?: (params: {
-      browser: SpyClient.Browser;
+      browser: ClientBrowserType;
       os: SpyClient.OS;
     }) => boolean;
   }
@@ -103,7 +104,7 @@ const MENU_COMPONENTS: Record<
   System: {
     component: SystemPanel,
     visible: ({ browser }) => {
-      return isBrowser(browser);
+      return isBrowser(browser) || isLogspy(browser);
     },
   },
   Routing: {

@@ -29,8 +29,16 @@ import reactSvg from '@/assets/image/react.svg';
 import huaweiSvg from '@/assets/image/huawei-browser.svg';
 
 import uniSvg from '@/assets/image/uni.svg';
+import logspySvg from '@/assets/image/logspy.svg';
 import { SpyClient } from '@huolala-tech/page-spy-types';
 import { t } from 'i18next';
+
+/**
+ * LOGSPY (the Flutter SDK) is not part of SpyClient.Browser in the upstream
+ * types package, so widen the union here instead of casting.
+ */
+export type ClientBrowserType = SpyClient.Browser | 'logspy';
+export type ClientSDKType = SpyClient.SDKType | 'logspy';
 
 interface OSInfo {
   type: SpyClient.OS;
@@ -40,7 +48,7 @@ interface OSInfo {
 }
 
 interface BrowserInfo {
-  type: SpyClient.Browser;
+  type: ClientBrowserType;
   name: string;
   version: string;
   logo?: string;
@@ -50,7 +58,7 @@ export interface ParsedClientInfo {
   os: OSInfo;
   browser: BrowserInfo;
   framework?: SpyClient.Framework;
-  sdk: SpyClient.SDKType;
+  sdk: ClientSDKType;
   isDevTools?: boolean;
   plugins: string[];
 }
@@ -113,12 +121,13 @@ export const OS_CONFIG: Record<
 };
 
 export const BROWSER_CONFIG: Record<
-  SpyClient.Browser,
+  ClientBrowserType,
   {
     logo: string;
     label: string;
   }
 > = {
+  logspy: { logo: logspySvg, label: 'LOGSPY' },
   chrome: { logo: chromeSvg, label: 'Chrome' },
   firefox: { logo: firefoxSvg, label: 'Firefox' },
   safari: { logo: safariSvg, label: 'Safari' },
@@ -161,13 +170,13 @@ export const getOSLogo = (os: string) => {
 
 export const getBrowserName = (browser: string) => {
   return (
-    BROWSER_CONFIG[browser.toLowerCase() as SpyClient.Browser]?.label ||
+    BROWSER_CONFIG[browser.toLowerCase() as ClientBrowserType]?.label ||
     'Unknown'
   );
 };
 
 export const getBrowserLogo = (browser: string) => {
-  return BROWSER_CONFIG[browser as SpyClient.Browser]?.logo || browserSvg;
+  return BROWSER_CONFIG[browser as ClientBrowserType]?.logo || browserSvg;
 };
 
 const MP_REGEXPS = {} as Record<SpyClient.MPType, RegExp>;
@@ -177,6 +186,8 @@ AllMPTypes.forEach((mpType) => {
 });
 
 export const BROWSER_REGEXPS = {
+  // Must stay first: LOGSPY names also carry an OS token such as android/14.
+  logspy: /logspy\/([\w.\-+]+)/,
   wechat: /MicroMessenger\/([\d.]+)/,
   qq: /(?:QQBrowser|MQQBrowser|QQ)\/([\d.]+)/,
   uc: /(?:UCBrowser|UCBS)\/([\d.]+)/,
@@ -190,7 +201,7 @@ export const BROWSER_REGEXPS = {
   'react-native': /react-native\/([\d.]+)/,
   harmony: /API\/([\d.]+)/,
   ...MP_REGEXPS,
-} as Record<SpyClient.Browser, RegExp>;
+} as Record<ClientBrowserType, RegExp>;
 
 export const OS_REGEXPS = {
   windows: /(Windows NT |windows\/)([\d_.]+)/,
@@ -198,7 +209,7 @@ export const OS_REGEXPS = {
   ipad: /iPad.*OS ([\d_.]+)/,
   mac: /(Mac OS X |macos\/)([\d_.]+)/,
   android: /(Android |android\/)([\d_.]+)/,
-  linux: /Linux/,
+  linux: /(Linux|linux\/)([\d_.]*)/,
   harmony: /(OpenHarmony )([\d_.]+)/,
 } as Record<SpyClient.OS, RegExp>;
 
@@ -242,7 +253,7 @@ export function parseUserAgent(uaString: string = '') {
   // 判断浏览器
   for (const key in BROWSER_REGEXPS) {
     if (Object.hasOwn(BROWSER_REGEXPS, key)) {
-      const browser = key as SpyClient.Browser;
+      const browser = key as ClientBrowserType;
       const match = uaString.match(BROWSER_REGEXPS[browser]);
       if (match) {
         browserInfo.type = browser;
@@ -287,4 +298,4 @@ export function isMobile(ua?: string) {
   if (!ua) return false;
   return MOBILE_REGEXPS.some((reg) => reg.test(ua));
 }
-export const BRAND_NAME = import.meta.env.VITE_BRAND_NAME || 'PageSpy';
+export const BRAND_NAME = import.meta.env.VITE_BRAND_NAME || 'LOGSPY';
