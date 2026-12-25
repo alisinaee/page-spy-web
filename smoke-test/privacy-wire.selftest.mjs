@@ -70,6 +70,12 @@ const user = { password: PASS, note: `token ${JWT}`, iban: PASS };
 const own = structuredClone(user);
 
 send('console', { logType: 'log', logs: [str(`password=${PASS} ${JWT}`)] });
+send('console', { logType: 'log', logs: [str('token:'), str(PASS)] });
+send('console', {
+  logs: [str('auth.token='), { id: 'o', type: 'atom', __atomId: 'keep-out', value: `Object {${PASS}}` }],
+});
+assert.ok(!sent.at(-1).includes('__atomId'), 'a hidden object can still be expanded');
+send('console', { logs: [str('user %s otp: %s'), str('ali'), str(PASS)] });
 send('console', { logType: 'error', logs: [str(`Error: ${JWT}\n at x`)] });
 send('console', { logs: [str(JSON.stringify(user))] });
 send('network', {
@@ -144,8 +150,9 @@ send('network', { id: '3', url: '/big', response: big });
 console.log(`50 MB response frame: ${(performance.now() - started).toFixed(0)} ms`);
 assert.ok(sent[0].length < 210000, `sent ${sent[0].length}`);
 const cut = JSON.parse(sent[0]).content.data.data;
-assert.ok(cut.responseTruncated.total > 50e6);
-assert.match(cut.responseReason, /^First 200 KB of 50 MB$/);
+// The size of an object is not worked out once the limit is passed.
+assert.equal(cut.responseTruncated.total, null);
+assert.match(cut.responseReason, /^First 200 KB$/);
 assert.equal(big.rows.length, 50 * 1024 * 1024);
 
 const two = { url: '/two', response: 'field=1; '.repeat(233016) };

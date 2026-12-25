@@ -360,7 +360,7 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=13';
     const early = window.__pageSpyEarlyLogs || [];
     window.__pageSpyEarlyLogs = [];
     early.forEach((item) => {
-      const args = item.args || [];
+      const args = privacy.parts(item.args || []);
       const rawMessage = args.map(asText).join(' ');
       record({
         section: 'console',
@@ -398,7 +398,9 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=13';
           : current.bind(console);
       if (level === 'log') forwardConsole = original;
       console[level] = (...args) => {
-        const safeArgs = args.map((item) => {
+        // Named values go before the parts are copied or joined.
+        const shown = privacy.parts(args);
+        const safeArgs = shown.map((item) => {
           if (item == null || typeof item !== 'object') return item;
           try {
             return JSON.parse(JSON.stringify(item));
@@ -407,7 +409,7 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=13';
           }
         });
 
-        const rawMessage = args.map(asText).join(' ');
+        const rawMessage = shown.map(asText).join(' ');
         const hasBox = /[┌┐└┘│├┤┬┴┼─]/.test(rawMessage);
 
         if (hasBox) {

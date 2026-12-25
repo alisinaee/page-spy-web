@@ -190,6 +190,14 @@
 
   var NAME_CHAR = /[A-Za-z0-9_.-]/;
 
+  // "auth.token" counts when its last segment is a secret name. `longer` means
+  // the start of the name was not read, so only that segment can be judged.
+  var isNamed = function (name, longer) {
+    if (!longer && isSecret(name)) return true;
+    var dot = name.lastIndexOf('.');
+    return dot >= 0 && isSecret(name.slice(dot + 1));
+  };
+
   var closingBracket = function (text, start) {
     var depth = 0;
     var quote = '';
@@ -224,9 +232,10 @@
       while (start > 0 && end - start <= 64 && NAME_CHAR.test(text[start - 1])) {
         start -= 1;
       }
-      if (start === end || end - start > 64) continue;
+      if (start === end) continue;
       var name = text.slice(start, end);
-      if (!isSecret(name)) continue;
+      if (!isNamed(name, start > 0 && NAME_CHAR.test(text[start - 1]))) continue;
+      name = name.slice(name.lastIndexOf('.') + 1) || name;
 
       var from = at + 1;
       while (text[from] === ' ' || text[from] === '\t') from += 1;
@@ -254,7 +263,8 @@
       }
       var value = text.slice(from, to);
       if (!value || /^(null|true|false|undefined)$/.test(value)) continue;
-      if (value === MARK) continue;
+      // A printf placeholder is not the secret; the argument after it is.
+      if (value === MARK || /^%[\d.]*[sdifoOjc]$/.test(value)) continue;
       out += text.slice(done, from) + MARK;
       done = to;
       separator.lastIndex = Math.max(to, at + 1);
@@ -527,6 +537,66 @@
     return value;
   };
 
+  // JSON with the name rules applied, given up once it passes `max` characters.
+  var serialize = function (value, max) {
+    var out = [];
+    var length = 0;
+    var stack = [];
+    var push = function (piece) {
+      out.push(piece);
+      length += piece.length;
+    };
+    var string = function (text) {
+      var room = max - length;
+      if (text.length <= room) return push(JSON.stringify(text));
+      var keep = room + 1;
+      if (/[\ud800-\udbff]/.test(text.charAt(keep - 1))) keep += 1;
+      push(JSON.stringify(text.slice(0, keep)).slice(0, -1));
+    };
+    var skipped = function (item) {
+      return (
+        item === undefined ||
+        typeof item === 'function' ||
+        typeof item === 'symbol'
+      );
+    };
+    var prepare = function (key, item) {
+      if (item && typeof item.toJSON === 'function') item = item.toJSON(key);
+      return hideNames(key, item);
+    };
+    var visit = function (item) {
+      if (typeof item === 'string') return string(item);
+      if (!item || typeof item !== 'object') {
+        return push(JSON.stringify(item) || 'null');
+      }
+      if (stack.length > 100 || stack.indexOf(item) >= 0) {
+        throw new Error('cannot serialise');
+      }
+      stack.push(item);
+      var array = Array.isArray(item);
+      var keys = array ? null : Object.keys(item);
+      var count = array ? item.length : keys.length;
+      var first = true;
+      push(array ? '[' : '{');
+      for (var i = 0; i < count && length <= max; i += 1) {
+        var key = array ? String(i) : keys[i];
+        var next = prepare(key, item[key]);
+        if (!array && skipped(next)) continue;
+        if (!first) push(',');
+        first = false;
+        if (!array) {
+          string(key);
+          push(':');
+        }
+        visit(skipped(next) ? null : next);
+      }
+      if (length <= max) push(array ? ']' : '}');
+      stack.pop();
+    };
+    visit(prepare('', value));
+    return { text: out.join(''), over: length > max };
+  };
+
   // text is a whole body, or (incomplete) the start of one.
   var cutText = function (text, url, incomplete, total) {
     var limit = limitFor(url);
@@ -534,7 +604,10 @@
     if (!incomplete && measured.total <= limit.max) {
       return { body: redactString(text, 0), truncated: null };
     }
-    var buffer = trimTail(text.slice(0, measured.end));
+    // Buffer no more than the preview needs, plus room for a long secret.
+    var buffer = trimTail(
+      text.slice(0, Math.min(measured.end, limit.preview + 65536)),
+    );
     var safe = limit.preview ? redactText(buffer) : '';
     var body = safe.slice(0, wholeMarks(safe, measure(safe, limit.preview).end));
     return {
@@ -642,12 +715,14 @@
       if (typeof value !== 'object' || isBinary(value)) {
         return { body: value, truncated: null };
       }
-      var text = JSON.stringify(value);
       var limit = limitFor(url);
-      if (measure(text, limit.max).total <= limit.max) {
+      var json = serialize(value, limit.max);
+      var bytes = json.over ? null : measure(json.text, limit.max).total;
+      if (!json.over && bytes <= limit.max) {
         return { body: redact(value), truncated: null };
       }
-      return cutText(JSON.stringify(value, hideNames), url, false);
+      // The full size of an object that was given up on is not known.
+      return cutText(json.text, url, true, bytes);
     } catch (error) {
       return { body: MARK, truncated: null };
     }
@@ -683,6 +758,99 @@
       });
     };
     return next();
+  };
+
+  // ---- log calls with several parts ----------------------------------------
+  // True when the text ends with a secret name followed by ":" or "=".
+  var asksForValue = function (text) {
+    var end = text.length;
+    var space = function () {
+      while (end > 0 && /\s/.test(text[end - 1])) end -= 1;
+    };
+    space();
+    if (text[end - 1] !== ':' && text[end - 1] !== '=') return false;
+    end -= 1;
+    space();
+    if (text[end - 1] === '"' || text[end - 1] === "'") end -= 1;
+    var start = end;
+    while (start > 0 && end - start <= 64 && NAME_CHAR.test(text[start - 1])) {
+      start -= 1;
+    }
+    return (
+      start < end &&
+      isNamed(text.slice(start, end), start > 0 && NAME_CHAR.test(text[start - 1]))
+    );
+  };
+
+  // Which parts of a log call hold a value that an earlier part names.
+  var namedParts = function (values) {
+    var hide = Object.create(null);
+    if (!rules.patterns.named_value) return hide;
+    values.forEach(function (part, index) {
+      if (typeof part !== 'string') return;
+      var trimmed = part.trim();
+      if ((trimmed && isNamed(trimmed)) || asksForValue(trimmed)) {
+        hide[index + 1] = true;
+      }
+      if (part.indexOf('%') < 0) return;
+      var placeholder = /%(%|[\d.]*[sdifoOjc])/g;
+      var taken = 0;
+      var match;
+      while ((match = placeholder.exec(part))) {
+        if (match[1] === '%') continue;
+        taken += 1;
+        var before = part.slice(Math.max(0, match.index - 100), match.index);
+        if (asksForValue(before)) hide[index + taken] = true;
+      }
+    });
+    return hide;
+  };
+
+  // The raw arguments of a log call, with named values replaced by the marker.
+  var parts = function (args) {
+    try {
+      var list = Array.prototype.slice.call(args);
+      var hide = namedParts(list);
+      return list.map(function (part, index) {
+        return hide[index] && !isBlank(part) ? MARK : part;
+      });
+    } catch (error) {
+      return [MARK];
+    }
+  };
+
+  // The same for console atoms. A hidden object becomes a plain string with no
+  // __atomId, so there is nothing left for the panel to expand.
+  var isAtom = function (node) {
+    return !!(
+      node &&
+      typeof node === 'object' &&
+      typeof node.type === 'string' &&
+      'value' in node &&
+      ('id' in node || '__atomId' in node)
+    );
+  };
+
+  var atomParts = function (logs) {
+    var values = logs.map(function (node) {
+      if (!isAtom(node)) return node;
+      return /^(null|undefined|boolean)$/.test(node.type) ? null : node.value;
+    });
+    var hide = namedParts(values);
+    return logs.map(function (node, index) {
+      if (!hide[index] || isBlank(values[index])) return redact(node);
+      return isAtom(node) ? hidden(node.id) : MARK;
+    });
+  };
+
+  var consoleData = function (data) {
+    var rest = {};
+    Object.keys(data).forEach(function (key) {
+      if (key !== 'logs') rest[key] = data[key];
+    });
+    var out = redact(rest);
+    out.logs = atomParts(data.logs);
+    return out;
   };
 
   // ---- messages -----------------------------------------------------------
@@ -797,6 +965,9 @@
   var payload = function (type, data) {
     try {
       if (/^atom-detail/.test(type)) return atomDetail(data);
+      if (type === 'console' && data && Array.isArray(data.logs)) {
+        return consoleData(data);
+      }
       if (type === 'network' && data && typeof data === 'object') {
         return network(data);
       }
@@ -1043,6 +1214,7 @@
     isSecret: isSecret,
     text: redactText,
     redact: redact,
+    parts: parts,
     html: html,
     url: redactUrl,
     limitFor: limitFor,

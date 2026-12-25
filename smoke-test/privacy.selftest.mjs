@@ -18,6 +18,40 @@ for (const vector of vectors) {
 assert.equal(failed, 0, `${failed} vectors failed`);
 console.log(`vectors ok: ${vectors.length}`);
 
+// Parts of one log call, as raw arguments and as console atoms
+P.configure({});
+const atom = (value, index) => {
+  if (value === null) return { id: `a${index}`, type: 'null', value: null };
+  if (typeof value === 'object') {
+    return { id: `a${index}`, type: 'atom', __atomId: `o${index}`, value: 'Object {...}' };
+  }
+  return { id: `a${index}`, type: typeof value, value };
+};
+const partVectors = JSON.parse(
+  fs.readFileSync(new URL('./privacy.vectors_parts.json', import.meta.url)),
+);
+for (const vector of partVectors) {
+  const input = structuredClone(vector.in);
+  const label = JSON.stringify(vector.in);
+  assert.deepEqual(P.redact(P.parts(vector.in)), vector.out, label);
+  assert.deepEqual(vector.in, input, 'arguments changed');
+  const logs = P.payload('console', { logType: 'log', logs: vector.in.map(atom) }).logs;
+  vector.out.forEach((expected, index) => {
+    const hidden = expected === '<redacted>' && typeof vector.in[index] !== 'undefined';
+    if (hidden) {
+      assert.deepEqual(logs[index], { id: `a${index}`, type: 'string', value: '<redacted>' }, label);
+    } else if (typeof expected === 'string') {
+      assert.equal(logs[index].value, expected, label);
+    } else {
+      assert.deepEqual(logs[index], atom(vector.in[index], index), label);
+    }
+  });
+  // The serialised public-data copy may hold bare values instead of atoms.
+  assert.deepEqual(P.payload('console', { logs: vector.in }).logs, vector.out, label);
+}
+assert.equal(P.text(`x.${'y'.repeat(90)}.token=abc`).endsWith('token=<redacted>'), true);
+console.log(`part vectors ok: ${partVectors.length}`);
+
 // Limits
 P.configure({
   maxBodyBytes: 100,
@@ -115,6 +149,27 @@ for (let preview = 1; preview <= 90; preview += 1) {
   }
 }
 console.log('marker cuts ok');
+
+// A big object is given up on at the limit, and still hidden
+P.configure({});
+let read = 0;
+const rows = Array.from({ length: 100000 }, (_, i) => ({
+  token: 'tk-88',
+  get note() {
+    read += 1;
+    return `row ${i} `.repeat(10);
+  },
+}));
+const huge = P.body({ rows }, '/o');
+assert.equal(huge.truncated.total, null);
+assert.ok(huge.truncated.kept > 190000 && huge.truncated.kept <= 204800);
+assert.ok(read < 30000, `read ${read} rows`);
+assert.doesNotMatch(huge.body, /tk-88/);
+const nested = { a: [1, undefined, () => 1], b: undefined, c: new Date(0), d: 'x'.repeat(90) };
+P.configure({ maxBodyBytes: 100 });
+const just = P.body(nested, '/o');
+assert.equal(JSON.stringify(nested).startsWith(just.body), true);
+console.log('big object ok');
 
 // Policy: only ever stricter
 P.configure({

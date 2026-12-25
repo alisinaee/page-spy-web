@@ -169,6 +169,9 @@ Known limits:
   secret written as `{"name":"token","value":"..."}` or `["token","..."]` can
   show in the preview.
 - A secret logged on its own, with no name and no known shape, is not found.
+  A name in one argument does hide the next: `console.log('token:', token)`.
+- An object over the limit is not serialised past it, so its full size is shown
+  as unknown.
 - The SDK still reads (and may parse) a whole network body before it is cut for
   sending. Only the on-device logger stops reading at the limit.
 - Redaction has not yet been checked against the real SDK bundle. See

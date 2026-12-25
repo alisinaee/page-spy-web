@@ -156,6 +156,9 @@ await page.evaluate(
     console.log(window.__own.user);
     console.log(window.__own.account);
     console.log(`password=${PASS} ${JWT}`);
+    console.log('token:', PASS);
+    console.log('auth.token=', { value: PASS });
+    console.log('user %s otp: %s', 'ali', PASS);
     console.error(new Error(`bad token ${JWT}`));
     setTimeout(() => {
       throw new Error(`uncaught ${JWT}`);
