@@ -114,6 +114,21 @@ new XMLHttpRequest().open(
 );
 await fetch(`https://panel.test/api/v1/log/upload?remark=password%3D${PASS}`);
 
+// Room create: patterns only, so group and name stay as the panel expects
+const room = 'https://panel.test/api/v1/room/create?name=os%3Aios%20x&group=token-app&title=';
+new XMLHttpRequest().open('POST', `${room}${JWT}`);
+assert.equal(requested.at(-1), `${room}%3Credacted%3E`);
+await fetch(`${room}password%3D${PASS}`, { method: 'POST' });
+await fetch(new URL(`https://panel.test/api/v1/room/create?group=g&title=${JWT}`));
+send('network', {
+  id: '4',
+  url: '/blob',
+  responseType: 'blob',
+  response: `data:application/octet-stream;base64,${btoa(JSON.stringify({ password: PASS }))}`,
+});
+const blob = JSON.parse(sent.at(-1)).content.data.data.response;
+assert.equal(atob(blob.split(',')[1]), '{"password":"<redacted>"}');
+
 const everything = [...sent, ...requested, recorded].join('\n');
 for (const secret of [PASS, JWT]) {
   const at = everything.indexOf(secret);

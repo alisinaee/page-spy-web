@@ -161,10 +161,18 @@ The room tag `privacy` shows the policy version in use.
 
 Known limits:
 
-- Images and other binary data sent as data URLs are not searched.
+- Images, video, audio and other binary data sent as data URLs are not
+  searched. Text in a data URL is, when its type is textual or unknown.
+- The data-harbor plugin adds its own `meta` entry (page title and page URL) to
+  its upload, and that entry is not redacted.
+- In a JSON text body over the limit, only `"name": value` forms are hidden. A
+  secret written as `{"name":"token","value":"..."}` or `["token","..."]` can
+  show in the preview.
 - A secret logged on its own, with no name and no known shape, is not found.
-- The SDK still reads a whole network body before it is cut for sending. Only
-  the on-device logger stops reading at the limit.
+- The SDK still reads (and may parse) a whole network body before it is cut for
+  sending. Only the on-device logger stops reading at the limit.
+- Redaction has not yet been checked against the real SDK bundle. See
+  `smoke-test/privacy-browser.mjs`.
 
 Tests (no dependencies needed):
 

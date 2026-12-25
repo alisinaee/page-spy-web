@@ -352,7 +352,7 @@
   var patternText = function (text) {
     if (text.indexOf('data:') < 0) return runPatterns(text);
     return text
-      .split(/(data:[\w.+\/-]*(?:;[\w.+=-]+)*,[A-Za-z0-9+\/=%_-]*)/)
+      .split(/(data:[\w.+\/-]*(?:;[ \t]*[\w.+=-]+)*,[A-Za-z0-9+\/=%_-]*)/)
       .map(function (part, index) {
         return index % 2 ? part : runPatterns(part);
       })
@@ -494,6 +494,39 @@
     return text.slice(0, i);
   };
 
+  // Moves a cut back so that it never leaves part of a hidden-value marker.
+  var wholeMarks = function (text, end) {
+    var at = text.lastIndexOf('<', end - 1);
+    return at >= 0 && at + MARK.length > end && text.substr(at, MARK.length) === MARK
+      ? at
+      : end;
+  };
+
+  // The name rules alone, for an object too big to copy: a cut JSON string
+  // can no longer be parsed, so names have to be hidden before it is cut.
+  var hideNames = function (key, value) {
+    if (key && isSecret(key) && !isBlank(value)) return MARK;
+    if (Array.isArray(value)) {
+      return value.length === 2 &&
+        typeof value[0] === 'string' &&
+        isSecret(value[0]) &&
+        !isBlank(value[1])
+        ? [value[0], MARK]
+        : value;
+    }
+    if (value && typeof value === 'object' && !isBlank(value.value)) {
+      var label = typeof value.name === 'string' ? value.name : value.key;
+      if (typeof label === 'string' && isSecret(label)) {
+        var copy = {};
+        Object.keys(value).forEach(function (name) {
+          copy[name] = name === 'value' ? MARK : value[name];
+        });
+        return copy;
+      }
+    }
+    return value;
+  };
+
   // text is a whole body, or (incomplete) the start of one.
   var cutText = function (text, url, incomplete, total) {
     var limit = limitFor(url);
@@ -503,7 +536,7 @@
     }
     var buffer = trimTail(text.slice(0, measured.end));
     var safe = limit.preview ? redactText(buffer) : '';
-    var body = safe.slice(0, measure(safe, limit.preview).end);
+    var body = safe.slice(0, wholeMarks(safe, measure(safe, limit.preview).end));
     return {
       body: body,
       truncated: {
@@ -525,6 +558,75 @@
     return 'First ' + human(cut.kept) + from;
   };
 
+  // An SSE stream also starts with "data:", so match the URL shape.
+  var DATA_URL =
+    /^data:([\w.+\/-]*)((?:;[ \t]*[\w.+-]+(?:="?[\w.+-]*"?)?)*),/;
+
+  var toBase64 = function (text) {
+    var bytes = new TextEncoder().encode(text);
+    var out = '';
+    for (var i = 0; i < bytes.length; i += 8192) {
+      out += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    }
+    return btoa(out);
+  };
+
+  // Blob bodies arrive as data URLs. Text inside is read (no further than the
+  // limit), cleaned and encoded again, because the panel shows a blob response
+  // only from a data URL. Media and binary stay exactly as they are.
+  var dataUrl = function (value, parts, url) {
+    var same = { body: value, truncated: null };
+    var type = parts[1].toLowerCase();
+    var textual = /^text\/|json|xml|javascript|x-www-form-urlencoded/.test(type);
+    var unknown = !type || type === 'application/octet-stream';
+    if (/^(image|video|audio|font)\//.test(type) && type.indexOf('svg') < 0) {
+      return same;
+    }
+    if (!textual && !unknown) return same;
+
+    var limit = limitFor(url);
+    var comma = parts[0].length - 1;
+    var from = comma + 1;
+    var base64 = /;[ \t]*base64/i.test(parts[2]);
+    var total = null;
+    var more = false;
+    var text;
+    try {
+      if (base64) {
+        var length = value.length - from;
+        var padding = value.slice(-2) === '==' ? 2 : value.slice(-1) === '=' ? 1 : 0;
+        total = Math.floor((length * 3) / 4) - padding;
+        more = total > limit.max;
+        var raw = atob(
+          more ? value.substr(from, Math.ceil(limit.max / 3) * 4) : value.slice(from),
+        );
+        var bytes = new Uint8Array(more ? limit.max : raw.length);
+        for (var i = 0; i < bytes.length; i += 1) bytes[i] = raw.charCodeAt(i);
+        // stream: a character cut in half at the end is not an error.
+        text = new TextDecoder('utf-8', { fatal: unknown }).decode(bytes, {
+          stream: more,
+        });
+      } else {
+        var room = limit.max * 3;
+        more = value.length - from > room;
+        var encoded = value.slice(from, more ? from + room : value.length);
+        text = decodeURIComponent(more ? encoded.replace(/%.?$/, '') : encoded);
+      }
+    } catch (error) {
+      // Not UTF-8 text after all: binary of an unknown type.
+      return unknown ? same : { body: MARK, truncated: null };
+    }
+    if (unknown && /[\x00-\x08\x0e-\x1a\x1c-\x1f]/.test(text)) return same;
+
+    var cut = cutText(text, url, more, more ? total : undefined);
+    if (!cut.truncated && cut.body === text) return same;
+    var head = value.slice(0, comma).replace(/;[ \t]*base64/i, '');
+    return {
+      body: cut.body ? head + ';base64,' + toBase64(cut.body) : '',
+      truncated: cut.truncated,
+    };
+  };
+
   // Returns a copy of a body value, cut to the limits and redacted.
   var body = function (value, url) {
     try {
@@ -533,10 +635,8 @@
       }
       if (typeof value === 'string') {
         // Binary and media arrive as data URLs and keep their own cap.
-        // An SSE stream also starts with "data:", so match the URL shape.
-        if (/^data:[\w.+\/-]*(?:;[\w.+=-]+)*,/.test(value)) {
-          return { body: value, truncated: null };
-        }
+        var parts = DATA_URL.exec(value);
+        if (parts) return dataUrl(value, parts, url);
         return cutText(value, url, false);
       }
       if (typeof value !== 'object' || isBinary(value)) {
@@ -547,7 +647,7 @@
       if (measure(text, limit.max).total <= limit.max) {
         return { body: redact(value), truncated: null };
       }
-      return cutText(text, url, false);
+      return cutText(JSON.stringify(value, hideNames), url, false);
     } catch (error) {
       return { body: MARK, truncated: null };
     }
@@ -789,6 +889,31 @@
     return redactText(text.slice(0, at)) + '?' + clean.toString();
   };
 
+  // Text patterns on each query value, so group and name still match what the
+  // panel expects. A parameter with nothing to hide is left byte for byte.
+  var scrubQuery = function (url) {
+    var text = String(url);
+    var at = text.indexOf('?');
+    if (at < 0) return text;
+    var query = text
+      .slice(at + 1)
+      .split('&')
+      .map(function (pair) {
+        var eq = pair.indexOf('=');
+        if (eq < 0) return pair;
+        try {
+          var value = decodeURIComponent(pair.slice(eq + 1).replace(/\+/g, ' '));
+          var clean = redactText(value);
+          return clean === value
+            ? pair
+            : pair.slice(0, eq + 1) + encodeURIComponent(clean);
+        } catch (error) {
+          return pair.slice(0, eq + 1) + encodeURIComponent(MARK);
+        }
+      });
+    return text.slice(0, at + 1) + query.join('&');
+  };
+
   // One outgoing frame of a PageSpy socket.
   var frame = function (text, getters) {
     var envelope;
@@ -876,15 +1001,20 @@
       root.WebSocket = Guarded;
     }
 
-    // Upload URLs carry the page title, URL and user agent in the query.
-    var isUpload = function (url) {
-      return typeof url === 'string' && url.indexOf('/api/v1/log/upload?') >= 0;
+    // These request URLs carry the page title, URL, device name and group.
+    var cleanUrl = function (url) {
+      var text =
+        typeof URL === 'function' && url instanceof URL ? url.href : url;
+      if (typeof text !== 'string') return url;
+      if (text.indexOf('/api/v1/log/upload?') >= 0) return redactUrl(text);
+      if (text.indexOf('/api/v1/room/create?') >= 0) return scrubQuery(text);
+      return url;
     };
     if (nativeFetch) {
       var currentFetch = root.fetch;
-      root.fetch = function (input, init) {
+      root.fetch = function (input) {
         var args = Array.prototype.slice.call(arguments);
-        if (isUpload(input)) args[0] = redactUrl(input);
+        args[0] = cleanUrl(input);
         return currentFetch.apply(this || root, args);
       };
     }
@@ -893,7 +1023,7 @@
       var open = Xhr.prototype.open;
       Xhr.prototype.open = function (method, url) {
         var args = Array.prototype.slice.call(arguments);
-        if (isUpload(url)) args[1] = redactUrl(url);
+        args[1] = cleanUrl(url);
         return open.apply(this, args);
       };
     }

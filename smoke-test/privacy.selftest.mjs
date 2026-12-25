@@ -43,6 +43,79 @@ assert.equal(P.body('data: {"token":"t9"}\n\n', '/s').body.includes('t9'), false
 assert.equal(P.body('data:image/png;base64,AAAA', '/i').body, 'data:image/png;base64,AAAA');
 console.log('limits ok');
 
+// Text inside data URLs
+const url64 = (type, data) =>
+  `data:${type};base64,${Buffer.from(data).toString('base64')}`;
+const inside = (value) =>
+  Buffer.from(value.slice(value.indexOf(',') + 1), 'base64').toString();
+const secretJson = '{"password":"pw-55","n":"سلام"}';
+for (const type of [
+  'application/vnd.api+json',
+  'application/octet-stream',
+  'application/json; charset=utf-8',
+  'text/plain;charset=utf-8',
+  '',
+]) {
+  const out = P.body(url64(type, secretJson), '/d').body;
+  assert.ok(out.startsWith(`data:${type};base64,`), `${type}: ${out}`);
+  assert.equal(inside(out), '{"password":"<redacted>","n":"سلام"}', type);
+}
+for (const same of [
+  url64('image/png', secretJson),
+  url64('application/pdf', secretJson),
+  url64('application/octet-stream', Buffer.from([0xff, 0xfe, 0, 1, 2])),
+  url64('application/octet-stream', Buffer.from('PK\u0003\u0004 password=x')),
+  url64('application/json', '{"ok":1}'),
+]) {
+  assert.equal(P.body(same, '/d').body, same);
+}
+assert.equal(P.body('data:text/plain,password%3Dpw-55', '/d').body.includes('pw-55'), false);
+
+// Over the limit: only the start is decoded, and a preview comes back
+P.configure({ maxBodyBytes: 1000, bodyPreviewBytes: 60 });
+const long = 'password=pw-55 ' + 'سلام '.repeat(5000);
+const nativeAtob = globalThis.atob;
+let decoded = 0;
+globalThis.atob = (text) => {
+  decoded = text.length;
+  return nativeAtob(text);
+};
+for (const type of ['application/json', 'application/octet-stream']) {
+  const big = P.body(url64(type, long), '/d');
+  assert.equal(big.truncated.total, Buffer.byteLength(long), type);
+  assert.ok(big.truncated.kept <= 60);
+  assert.ok(inside(big.body).startsWith('password=<redacted> '), big.body);
+  assert.ok(decoded <= 1336, `decoded ${decoded}`);
+}
+globalThis.atob = nativeAtob;
+console.log('data URLs ok');
+
+// A cut never leaves part of a marker, at any preview size
+for (let preview = 1; preview <= 90; preview += 1) {
+  P.configure({ maxBodyBytes: 100, bodyPreviewBytes: preview });
+  const object = {
+    password: 'pw-55',
+    list: [{ name: 'token', value: 'tk-66' }],
+    pairs: [['otp', 'ot-77']],
+    fill: 'x '.repeat(100),
+  };
+  const frame = P.frame(
+    JSON.stringify({
+      type: 'broadcast',
+      content: { data: { type: 'network', data: { url: '/o', response: object } } },
+    }),
+  );
+  for (const out of [
+    JSON.parse(frame).content.data.data.response,
+    P.body(object, '/o').body,
+    P.body('token=abc '.repeat(30), '/o').body,
+  ]) {
+    assert.equal(out.replaceAll('<redacted>', '').includes('<'), false, `${preview}: ${out}`);
+    assert.doesNotMatch(out, /pw-55|tk-66|ot-77|abc/);
+  }
+}
+console.log('marker cuts ok');
+
 // Policy: only ever stricter
 P.configure({
   keys: ['mine'],
