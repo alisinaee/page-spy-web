@@ -466,11 +466,12 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=13';
       if (typeof init.body === 'string') {
         if (init.body.length > privacy.limitFor(url).max) {
           requestBody = init.body;
-        } else try {
-          requestBody = JSON.parse(init.body);
-        } catch (error) {
-          requestBody = clip(init.body);
-        }
+        } else
+          try {
+            requestBody = JSON.parse(init.body);
+          } catch (error) {
+            requestBody = clip(init.body);
+          }
       } else if (init.body) {
         requestBody = await describeRequestBody(init.body);
       }

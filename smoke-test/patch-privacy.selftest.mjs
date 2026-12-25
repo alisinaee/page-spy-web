@@ -14,7 +14,9 @@ const code = fs.readFileSync(script, 'utf8');
 
 // Read an anchor constant straight from the patch script.
 const constant = (name) => {
-  const found = new RegExp(`const ${name} =\\s*('(?:[^'\\\\\\n]|\\\\.)*')`).exec(code);
+  const found = new RegExp(
+    `const ${name} =\\s*('(?:[^'\\\\\\n]|\\\\.)*')`,
+  ).exec(code);
   assert.ok(found, name);
   return new Function(`return ${found[1]}`)();
 };
@@ -47,11 +49,18 @@ assert.ok(once.includes('t=globalThis.PageSpyPrivacyCore.message(t)'));
 assert.ok(fs.existsSync(path.join(dir, 'privacy.js')));
 result = run();
 assert.equal(result.status, 0, result.stderr);
-assert.equal(fs.readFileSync(file, 'utf8'), once, 'second run changed the file');
+assert.equal(
+  fs.readFileSync(file, 'utf8'),
+  once,
+  'second run changed the file',
+);
 
 for (const [label, broken] of [
   ['missing', fixture.replace(dispatch, '')],
-  ['twice', `${fixture}\nif("public-data"===e)try{window.PageSpyClientLogs}catch(x){}`],
+  [
+    'twice',
+    `${fixture}\nif("public-data"===e)try{window.PageSpyClientLogs}catch(x){}`,
+  ],
 ]) {
   result = run(broken);
   assert.notEqual(result.status, 0, label);

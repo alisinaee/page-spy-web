@@ -3,7 +3,8 @@
 // bundle, so it says nothing about what the real SDK sends.
 import assert from 'node:assert/strict';
 
-const JWT = 'eyJhbGciOiJGQUtFIn0.eyJzdWIiOiJmYWtlLXVzZXIifQ.ZmFrZS1zaWduYXR1cmU';
+const JWT =
+  'eyJhbGciOiJGQUtFIn0.eyJzdWIiOiJmYWtlLXVzZXIifQ.ZmFrZS1zaWduYXR1cmU';
 const PASS = 'fake-pass-9137';
 
 const sent = [];
@@ -48,7 +49,10 @@ const send = (type, data, envelope = 'broadcast') =>
 const ask = (type, data) =>
   socket.dispatchEvent(
     new MessageEvent('message', {
-      data: JSON.stringify({ type: 'message', content: { data: { type, data } } }),
+      data: JSON.stringify({
+        type: 'message',
+        content: { data: { type, data } },
+      }),
     }),
   );
 const str = (value) => ({ id: 'i', type: 'string', value });
@@ -59,7 +63,10 @@ const prop = (value) => ({
 });
 
 socket.send(
-  JSON.stringify({ type: 'updateRoomInfo', content: { info: { name: 'd', tags: {} } } }),
+  JSON.stringify({
+    type: 'updateRoomInfo',
+    content: { info: { name: 'd', tags: {} } },
+  }),
 );
 await new Promise((resolve) => setTimeout(resolve, 20));
 assert.equal(requested[0], 'https://panel.test/api/v1/privacy-policy');
@@ -72,9 +79,15 @@ const own = structuredClone(user);
 send('console', { logType: 'log', logs: [str(`password=${PASS} ${JWT}`)] });
 send('console', { logType: 'log', logs: [str('token:'), str(PASS)] });
 send('console', {
-  logs: [str('auth.token='), { id: 'o', type: 'atom', __atomId: 'keep-out', value: `Object {${PASS}}` }],
+  logs: [
+    str('auth.token='),
+    { id: 'o', type: 'atom', __atomId: 'keep-out', value: `Object {${PASS}}` },
+  ],
 });
-assert.ok(!sent.at(-1).includes('__atomId'), 'a hidden object can still be expanded');
+assert.ok(
+  !sent.at(-1).includes('__atomId'),
+  'a hidden object can still be expanded',
+);
 send('console', { logs: [str('user %s otp: %s'), str('ali'), str(PASS)] });
 send('console', { logType: 'error', logs: [str(`Error: ${JWT}\n at x`)] });
 send('console', { logs: [str(JSON.stringify(user))] });
@@ -94,7 +107,11 @@ send('network', {
   response: `data: ${JWT}\n\ndata: {"token":"${PASS}"}`,
 });
 send('storage', { type: 'cookie', action: 'set', name: 'token', value: PASS });
-send('storage', { type: 'localStorage', name: 'u', value: JSON.stringify(user) });
+send('storage', {
+  type: 'localStorage',
+  name: 'u',
+  value: JSON.stringify(user),
+});
 send('database', { action: 'get', data: [{ key: 'password', value: PASS }] });
 send('page', {
   html: `<input type="password" value="${PASS}"><script>var t="${JWT}"</script>`,
@@ -116,21 +133,28 @@ const recorded = JSON.stringify(
 );
 new XMLHttpRequest().open(
   'POST',
-  `https://panel.test/api/v1/log/upload?title=${PASS && 'T'}&password=${PASS}&u=${JWT}`,
+  `https://panel.test/api/v1/log/upload?title=${
+    PASS && 'T'
+  }&password=${PASS}&u=${JWT}`,
 );
 await fetch(`https://panel.test/api/v1/log/upload?remark=password%3D${PASS}`);
 
 // Room create: patterns only, so group and name stay as the panel expects
-const room = 'https://panel.test/api/v1/room/create?name=os%3Aios%20x&group=token-app&title=';
+const room =
+  'https://panel.test/api/v1/room/create?name=os%3Aios%20x&group=token-app&title=';
 new XMLHttpRequest().open('POST', `${room}${JWT}`);
 assert.equal(requested.at(-1), `${room}%3Credacted%3E`);
 await fetch(`${room}password%3D${PASS}`, { method: 'POST' });
-await fetch(new URL(`https://panel.test/api/v1/room/create?group=g&title=${JWT}`));
+await fetch(
+  new URL(`https://panel.test/api/v1/room/create?group=g&title=${JWT}`),
+);
 send('network', {
   id: '4',
   url: '/blob',
   responseType: 'blob',
-  response: `data:application/octet-stream;base64,${btoa(JSON.stringify({ password: PASS }))}`,
+  response: `data:application/octet-stream;base64,${btoa(
+    JSON.stringify({ password: PASS }),
+  )}`,
 });
 const blob = JSON.parse(sent.at(-1)).content.data.data.response;
 assert.equal(atob(blob.split(',')[1]), '{"password":"<redacted>"}');
@@ -138,7 +162,10 @@ assert.equal(atob(blob.split(',')[1]), '{"password":"<redacted>"}');
 const everything = [...sent, ...requested, recorded].join('\n');
 for (const secret of [PASS, JWT]) {
   const at = everything.indexOf(secret);
-  assert.ok(at < 0, `leaked: ${everything.slice(Math.max(0, at - 200), at + 80)}`);
+  assert.ok(
+    at < 0,
+    `leaked: ${everything.slice(Math.max(0, at - 200), at + 80)}`,
+  );
 }
 assert.deepEqual(user, own, 'the page object changed');
 
@@ -147,7 +174,9 @@ const big = { rows: 'word '.repeat(10 * 1024 * 1024) };
 sent.length = 0;
 let started = performance.now();
 send('network', { id: '3', url: '/big', response: big });
-console.log(`50 MB response frame: ${(performance.now() - started).toFixed(0)} ms`);
+console.log(
+  `50 MB response frame: ${(performance.now() - started).toFixed(0)} ms`,
+);
 assert.ok(sent[0].length < 210000, `sent ${sent[0].length}`);
 const cut = JSON.parse(sent[0]).content.data.data;
 // The size of an object is not worked out once the limit is passed.
@@ -158,5 +187,7 @@ assert.equal(big.rows.length, 50 * 1024 * 1024);
 const two = { url: '/two', response: 'field=1; '.repeat(233016) };
 started = performance.now();
 send('network', two);
-console.log(`2 MB response frame: ${(performance.now() - started).toFixed(0)} ms`);
+console.log(
+  `2 MB response frame: ${(performance.now() - started).toFixed(0)} ms`,
+);
 console.log('privacy wire self-test ok (simulated, not the real SDK)');

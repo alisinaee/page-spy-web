@@ -23,7 +23,12 @@ P.configure({});
 const atom = (value, index) => {
   if (value === null) return { id: `a${index}`, type: 'null', value: null };
   if (typeof value === 'object') {
-    return { id: `a${index}`, type: 'atom', __atomId: `o${index}`, value: 'Object {...}' };
+    return {
+      id: `a${index}`,
+      type: 'atom',
+      __atomId: `o${index}`,
+      value: 'Object {...}',
+    };
   }
   return { id: `a${index}`, type: typeof value, value };
 };
@@ -35,11 +40,19 @@ for (const vector of partVectors) {
   const label = JSON.stringify(vector.in);
   assert.deepEqual(P.redact(P.parts(vector.in)), vector.out, label);
   assert.deepEqual(vector.in, input, 'arguments changed');
-  const logs = P.payload('console', { logType: 'log', logs: vector.in.map(atom) }).logs;
+  const logs = P.payload('console', {
+    logType: 'log',
+    logs: vector.in.map(atom),
+  }).logs;
   vector.out.forEach((expected, index) => {
-    const hidden = expected === '<redacted>' && typeof vector.in[index] !== 'undefined';
+    const hidden =
+      expected === '<redacted>' && typeof vector.in[index] !== 'undefined';
     if (hidden) {
-      assert.deepEqual(logs[index], { id: `a${index}`, type: 'string', value: '<redacted>' }, label);
+      assert.deepEqual(
+        logs[index],
+        { id: `a${index}`, type: 'string', value: '<redacted>' },
+        label,
+      );
     } else if (typeof expected === 'string') {
       assert.equal(logs[index].value, expected, label);
     } else {
@@ -47,9 +60,16 @@ for (const vector of partVectors) {
     }
   });
   // The serialised public-data copy may hold bare values instead of atoms.
-  assert.deepEqual(P.payload('console', { logs: vector.in }).logs, vector.out, label);
+  assert.deepEqual(
+    P.payload('console', { logs: vector.in }).logs,
+    vector.out,
+    label,
+  );
 }
-assert.equal(P.text(`x.${'y'.repeat(90)}.token=abc`).endsWith('token=<redacted>'), true);
+assert.equal(
+  P.text(`x.${'y'.repeat(90)}.token=abc`).endsWith('token=<redacted>'),
+  true,
+);
 console.log(`part vectors ok: ${partVectors.length}`);
 
 // Limits
@@ -73,8 +93,14 @@ P.configure({ maxBodyBytes: 1000, bodyPreviewBytes: 30 });
 cut = P.body('password=hunter2 ' + 'x '.repeat(900), '/x');
 assert.ok(cut.body.startsWith('password=<redacted>'));
 P.configure({});
-assert.equal(P.body('data: {"token":"t9"}\n\n', '/s').body.includes('t9'), false);
-assert.equal(P.body('data:image/png;base64,AAAA', '/i').body, 'data:image/png;base64,AAAA');
+assert.equal(
+  P.body('data: {"token":"t9"}\n\n', '/s').body.includes('t9'),
+  false,
+);
+assert.equal(
+  P.body('data:image/png;base64,AAAA', '/i').body,
+  'data:image/png;base64,AAAA',
+);
 console.log('limits ok');
 
 // Text inside data URLs
@@ -103,7 +129,10 @@ for (const same of [
 ]) {
   assert.equal(P.body(same, '/d').body, same);
 }
-assert.equal(P.body('data:text/plain,password%3Dpw-55', '/d').body.includes('pw-55'), false);
+assert.equal(
+  P.body('data:text/plain,password%3Dpw-55', '/d').body.includes('pw-55'),
+  false,
+);
 
 // Over the limit: only the start is decoded, and a preview comes back
 P.configure({ maxBodyBytes: 1000, bodyPreviewBytes: 60 });
@@ -136,7 +165,9 @@ for (let preview = 1; preview <= 90; preview += 1) {
   const frame = P.frame(
     JSON.stringify({
       type: 'broadcast',
-      content: { data: { type: 'network', data: { url: '/o', response: object } } },
+      content: {
+        data: { type: 'network', data: { url: '/o', response: object } },
+      },
     }),
   );
   for (const out of [
@@ -144,7 +175,11 @@ for (let preview = 1; preview <= 90; preview += 1) {
     P.body(object, '/o').body,
     P.body('token=abc '.repeat(30), '/o').body,
   ]) {
-    assert.equal(out.replaceAll('<redacted>', '').includes('<'), false, `${preview}: ${out}`);
+    assert.equal(
+      out.replaceAll('<redacted>', '').includes('<'),
+      false,
+      `${preview}: ${out}`,
+    );
     assert.doesNotMatch(out, /pw-55|tk-66|ot-77|abc/);
   }
 }
@@ -165,7 +200,12 @@ assert.equal(huge.truncated.total, null);
 assert.ok(huge.truncated.kept > 190000 && huge.truncated.kept <= 204800);
 assert.ok(read < 30000, `read ${read} rows`);
 assert.doesNotMatch(huge.body, /tk-88/);
-const nested = { a: [1, undefined, () => 1], b: undefined, c: new Date(0), d: 'x'.repeat(90) };
+const nested = {
+  a: [1, undefined, () => 1],
+  b: undefined,
+  c: new Date(0),
+  d: 'x'.repeat(90),
+};
 P.configure({ maxBodyBytes: 100 });
 const just = P.body(nested, '/o');
 assert.equal(JSON.stringify(nested).startsWith(just.body), true);
@@ -198,9 +238,14 @@ assert.equal(P.limitFor('/big').max, 500);
 P.setPolicy({ version: 4, maxBodyBytes: 2000000 });
 assert.equal(P.limitFor('/x').max, 1000);
 
-const reply = (text, ok = true) => () =>
-  Promise.resolve(new Response(text, { status: ok ? 200 : 500 }));
-const good = JSON.stringify({ success: true, data: { version: 7, keys: ['z'] } });
+const reply =
+  (text, ok = true) =>
+  () =>
+    Promise.resolve(new Response(text, { status: ok ? 200 : 500 }));
+const good = JSON.stringify({
+  success: true,
+  data: { version: 7, keys: ['z'] },
+});
 await P.fetchPolicy('http://h', reply(good));
 assert.equal(P.policyVersion(), 7);
 await P.fetchPolicy('http://h', reply('nope', false));
@@ -213,7 +258,10 @@ console.log('policy ok');
 // Copies, never mutates; redactor failures hide the value
 P.setPolicy({ version: 0 });
 P.configure({});
-const own = { user: { password: 'p1' }, list: [{ name: 'token', value: 't1' }] };
+const own = {
+  user: { password: 'p1' },
+  list: [{ name: 'token', value: 't1' }],
+};
 own.self = own;
 const before = own.user.password;
 const copy = P.redact(own);

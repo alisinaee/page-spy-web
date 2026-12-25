@@ -22,7 +22,12 @@
     'x-auth-token x-access-token x-csrf-token x-xsrf-token x-session-token ' +
     'x-session-id'
   ).split(' ');
-  var LINE_HEADERS = ['authorization', 'proxyauthorization', 'cookie', 'setcookie'];
+  var LINE_HEADERS = [
+    'authorization',
+    'proxyauthorization',
+    'cookie',
+    'setcookie',
+  ];
   var PATTERNS = {
     jwt: true,
     auth_scheme: true,
@@ -158,7 +163,10 @@
         ) {
           out.push(parts[i].slice(0, at) + MARK);
           // header.payload.signature, or five parts for JWE
-          var last = Math.min(i + (parts.length - i >= 5 ? 4 : 2), parts.length - 1);
+          var last = Math.min(
+            i + (parts.length - i >= 5 ? 4 : 2),
+            parts.length - 1,
+          );
           i = last;
         } else {
           out.push(parts[i]);
@@ -225,16 +233,22 @@
     while ((match = separator.exec(text))) {
       var at = match.index;
       var end = at;
-      while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t')) end -= 1;
+      while (end > 0 && (text[end - 1] === ' ' || text[end - 1] === '\t'))
+        end -= 1;
       if (text[end - 1] === '"' || text[end - 1] === "'") end -= 1;
       if (text[end - 1] === '\\') end -= 1;
       var start = end;
-      while (start > 0 && end - start <= 64 && NAME_CHAR.test(text[start - 1])) {
+      while (
+        start > 0 &&
+        end - start <= 64 &&
+        NAME_CHAR.test(text[start - 1])
+      ) {
         start -= 1;
       }
       if (start === end) continue;
       var name = text.slice(start, end);
-      if (!isNamed(name, start > 0 && NAME_CHAR.test(text[start - 1]))) continue;
+      if (!isNamed(name, start > 0 && NAME_CHAR.test(text[start - 1])))
+        continue;
       name = name.slice(name.lastIndexOf('.') + 1) || name;
 
       var from = at + 1;
@@ -244,12 +258,14 @@
       if (c === '\\' && text[from + 1] === '"') {
         from += 2;
         to = text.indexOf('\\"', from);
-        while (to > 0 && text[to - 1] === '\\') to = text.indexOf('\\"', to + 2);
+        while (to > 0 && text[to - 1] === '\\')
+          to = text.indexOf('\\"', to + 2);
         if (to < 0) to = text.length;
       } else if (c === '"' || c === "'") {
         from += 1;
         to = from;
-        while (to < text.length && text[to] !== c) to += text[to] === '\\' ? 2 : 1;
+        while (to < text.length && text[to] !== c)
+          to += text[to] === '\\' ? 2 : 1;
         to = Math.min(to, text.length);
       } else if (c === '{' || c === '[') {
         to = closingBracket(text, from);
@@ -322,11 +338,14 @@
   };
 
   var hidePhone = function (text) {
-    var international = text.replace(/\+\d(?:[ -]?\d)*/g, function (run, offset) {
-      var count = run.replace(/\D/g, '').length;
-      var next = text.charAt(offset + run.length);
-      return count >= 9 && count <= 15 && !/[A-Za-z]/.test(next) ? MARK : run;
-    });
+    var international = text.replace(
+      /\+\d(?:[ -]?\d)*/g,
+      function (run, offset) {
+        var count = run.replace(/\D/g, '').length;
+        var next = text.charAt(offset + run.length);
+        return count >= 9 && count <= 15 && !/[A-Za-z]/.test(next) ? MARK : run;
+      },
+    );
     return hideRuns(international, /\d+/g, function (run) {
       return run.length === 11 && run.indexOf('09') === 0;
     });
@@ -434,7 +453,8 @@
       result = child(Array.from(value));
     } else {
       var names = Object.keys(value);
-      if (value instanceof Error) names = ['name', 'message', 'stack'].concat(names);
+      if (value instanceof Error)
+        names = ['name', 'message', 'stack'].concat(names);
       var label = typeof value.name === 'string' ? value.name : value.key;
       var labelled = typeof label === 'string' && isSecret(label);
       result = {};
@@ -507,7 +527,9 @@
   // Moves a cut back so that it never leaves part of a hidden-value marker.
   var wholeMarks = function (text, end) {
     var at = text.lastIndexOf('<', end - 1);
-    return at >= 0 && at + MARK.length > end && text.substr(at, MARK.length) === MARK
+    return at >= 0 &&
+      at + MARK.length > end &&
+      text.substr(at, MARK.length) === MARK
       ? at
       : end;
   };
@@ -609,7 +631,10 @@
       text.slice(0, Math.min(measured.end, limit.preview + 65536)),
     );
     var safe = limit.preview ? redactText(buffer) : '';
-    var body = safe.slice(0, wholeMarks(safe, measure(safe, limit.preview).end));
+    var body = safe.slice(
+      0,
+      wholeMarks(safe, measure(safe, limit.preview).end),
+    );
     return {
       body: body,
       truncated: {
@@ -632,8 +657,7 @@
   };
 
   // An SSE stream also starts with "data:", so match the URL shape.
-  var DATA_URL =
-    /^data:([\w.+\/-]*)((?:;[ \t]*[\w.+-]+(?:="?[\w.+-]*"?)?)*),/;
+  var DATA_URL = /^data:([\w.+\/-]*)((?:;[ \t]*[\w.+-]+(?:="?[\w.+-]*"?)?)*),/;
 
   var toBase64 = function (text) {
     var bytes = new TextEncoder().encode(text);
@@ -650,7 +674,9 @@
   var dataUrl = function (value, parts, url) {
     var same = { body: value, truncated: null };
     var type = parts[1].toLowerCase();
-    var textual = /^text\/|json|xml|javascript|x-www-form-urlencoded/.test(type);
+    var textual = /^text\/|json|xml|javascript|x-www-form-urlencoded/.test(
+      type,
+    );
     var unknown = !type || type === 'application/octet-stream';
     if (/^(image|video|audio|font)\//.test(type) && type.indexOf('svg') < 0) {
       return same;
@@ -667,11 +693,14 @@
     try {
       if (base64) {
         var length = value.length - from;
-        var padding = value.slice(-2) === '==' ? 2 : value.slice(-1) === '=' ? 1 : 0;
+        var padding =
+          value.slice(-2) === '==' ? 2 : value.slice(-1) === '=' ? 1 : 0;
         total = Math.floor((length * 3) / 4) - padding;
         more = total > limit.max;
         var raw = atob(
-          more ? value.substr(from, Math.ceil(limit.max / 3) * 4) : value.slice(from),
+          more
+            ? value.substr(from, Math.ceil(limit.max / 3) * 4)
+            : value.slice(from),
         );
         var bytes = new Uint8Array(more ? limit.max : raw.length);
         for (var i = 0; i < bytes.length; i += 1) bytes[i] = raw.charCodeAt(i);
@@ -778,7 +807,10 @@
     }
     return (
       start < end &&
-      isNamed(text.slice(start, end), start > 0 && NAME_CHAR.test(text[start - 1]))
+      isNamed(
+        text.slice(start, end),
+        start > 0 && NAME_CHAR.test(text[start - 1]),
+      )
     );
   };
 
@@ -901,7 +933,10 @@
   };
 
   var network = function (data) {
-    var bodies = { requestPayload: 'requestTruncated', response: 'responseTruncated' };
+    var bodies = {
+      requestPayload: 'requestTruncated',
+      response: 'responseTruncated',
+    };
     var out = {};
     Object.keys(data).forEach(function (key) {
       if (!has(bodies, key)) out[key] = redact(data[key]);
@@ -1073,7 +1108,9 @@
         var eq = pair.indexOf('=');
         if (eq < 0) return pair;
         try {
-          var value = decodeURIComponent(pair.slice(eq + 1).replace(/\+/g, ' '));
+          var value = decodeURIComponent(
+            pair.slice(eq + 1).replace(/\+/g, ' '),
+          );
           var clean = redactText(value);
           return clean === value
             ? pair
