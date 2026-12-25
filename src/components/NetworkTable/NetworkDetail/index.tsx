@@ -9,7 +9,7 @@ import { ResolvedNetworkInfo } from '@/utils';
 import { message } from '@/utils/message';
 import { StatusCode } from '../StatusCode';
 import { validEntries } from '../utils';
-import { buildCurlCommand, responseLogText } from '../body-codec';
+import { buildCurlCommand, cutText, responseLogText } from '../body-codec';
 import { QueryParamsBlock } from '../QueryParamsBlock';
 import { RequestPayloadBlock } from '../RequestPayloadBlock';
 import { ResponseBody } from '../ResponseBody';
@@ -69,10 +69,15 @@ const PayloadTab = ({ data }: { data: ResolvedNetworkInfo }) => {
       name.toLowerCase() === 'content-type' &&
       value.includes('application/x-www-form-urlencoded'),
   );
+  const cut = cutText(data.requestTruncated);
   return (
     <>
-      {!!requestPayload?.length && (
-        <RequestPayloadBlock data={requestPayload} urlencoded={urlencoded} />
+      {(!!requestPayload?.length || !!cut) && (
+        <RequestPayloadBlock
+          data={requestPayload || ''}
+          urlencoded={urlencoded}
+          cut={cut}
+        />
       )}
       {validEntries(getData) && <QueryParamsBlock data={getData} />}
     </>
@@ -86,7 +91,9 @@ export const NetworkDetail = memo(({ data, cookie }: Props) => {
   const isStream =
     data.requestType === 'websocket' || data.requestType === 'eventsource';
   const hasPayload =
-    !!data.requestPayload?.length || validEntries(data.getData);
+    !!data.requestPayload?.length ||
+    !!cutText(data.requestTruncated) ||
+    validEntries(data.getData);
   const visible = [
     'headers',
     ...(hasPayload ? ['payload'] : []),
@@ -105,7 +112,7 @@ export const NetworkDetail = memo(({ data, cookie }: Props) => {
     '# Response',
     `status: ${data.status ?? ''}`,
     ...(data.responseHeader || []).map(([key, value]) => `${key}: ${value}`),
-    responseLogText(data.response, data.responseReason),
+    responseLogText(data.response, data.responseReason, data.responseTruncated),
   ]
     .filter(Boolean)
     .join('\n');

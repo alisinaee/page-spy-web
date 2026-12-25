@@ -61,6 +61,32 @@ const cookieHeader = (cookie) => {
     .join(';');
 };
 
+const byteText = (bytes) => {
+  if (bytes < 1024) return `${bytes} B`;
+  const inKb = bytes < 1024 * 1024;
+  const value = bytes / (inKb ? 1024 : 1024 * 1024);
+  return `${Number(value.toFixed(1))} ${inKb ? 'KB' : 'MB'}`;
+};
+
+const isBytes = (value) => Number.isFinite(value) && value >= 0;
+
+/**
+ * What to say about a body the device did not keep whole, from
+ * `requestTruncated` / `responseTruncated`. `null` for a whole body, and for
+ * devices that do not send these fields.
+ *
+ * @param {{kept?: number, total?: number | null} | null | undefined} cut
+ * @returns {string | null}
+ */
+export const cutText = (cut) => {
+  if (!cut || typeof cut !== 'object' || !isBytes(cut.kept)) return null;
+  const total = isBytes(cut.total) ? byteText(cut.total) : '';
+  if (cut.kept === 0) return `Body not kept${total ? ` (${total})` : ''}`;
+  return `First ${byteText(cut.kept)} ${
+    total ? `of ${total}` : '(full size unknown)'
+  }`;
+};
+
 export const buildCurlCommand = (row, cookie) => {
   const { url, method, requestHeader, requestPayload, withCredentials } =
     row || {};

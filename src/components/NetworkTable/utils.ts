@@ -111,6 +111,10 @@ export const getRowClassName = (row: ResolvedNetworkInfo) => {
 
 /** Best-effort payload size: Content-Length header, else string length. */
 export const getSizeText = (row: ResolvedNetworkInfo) => {
+  // A cut body is shorter than the response was.
+  const total = row.responseTruncated?.total;
+  if (typeof total === 'number') return semanticSize(total);
+  if (row.responseTruncated) return '-';
   const header = row.responseHeader?.find(
     ([key]) => key.toLowerCase() === 'content-length',
   );
