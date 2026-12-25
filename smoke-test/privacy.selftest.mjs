@@ -38,6 +38,9 @@ assert.equal(P.body('ok eyJhbGciOiJGQUtFIn0', '/x').body, 'ok ');
 P.configure({ maxBodyBytes: 1000, bodyPreviewBytes: 30 });
 cut = P.body('password=hunter2 ' + 'x '.repeat(900), '/x');
 assert.ok(cut.body.startsWith('password=<redacted>'));
+P.configure({});
+assert.equal(P.body('data: {"token":"t9"}\n\n', '/s').body.includes('t9'), false);
+assert.equal(P.body('data:image/png;base64,AAAA', '/i').body, 'data:image/png;base64,AAAA');
 console.log('limits ok');
 
 // Policy: only ever stricter

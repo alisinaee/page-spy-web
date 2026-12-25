@@ -133,3 +133,44 @@ page, select `local-fork-test`, then press **Send test log**. The message
 `PageSpy test log` should appear in the panel Console tab.
 
 Use `panel=6752` to run the same page against an official upstream container.
+
+## Privacy and body limits (web SDK)
+
+Secrets are hidden on the device, in a copy, before anything is sent, recorded,
+shown in the on-device viewer or uploaded. The page's own data is not changed.
+Hidden values read `<redacted>`.
+
+Set options before the SDK script loads:
+
+```js
+window.PageSpyPrivacy = {
+  headers: ['x-tenant-key'],     // more secret header names
+  keys: ['iban'],                // more secret field names
+  patterns: ['phone'],           // turn on: phone, iran_national_id
+  disablePatterns: ['card'],     // turn off a default pattern
+  maxBodyBytes: 2097152,         // a body up to this size is sent whole
+  bodyPreviewBytes: 204800,      // otherwise only this much of its start (0: none)
+  urlLimits: { '/export': 0 },   // URL part -> limit; 0: never record bodies
+  redactor: (text) => text,      // your own last pass over each text
+};
+```
+
+The panel server can add rules and lower the size limit
+(`GET /api/v1/privacy-policy`, read on every connect). It can never remove any.
+The room tag `privacy` shows the policy version in use.
+
+Known limits:
+
+- Images and other binary data sent as data URLs are not searched.
+- A secret logged on its own, with no name and no known shape, is not found.
+- The SDK still reads a whole network body before it is cut for sending. Only
+  the on-device logger stops reading at the limit.
+
+Tests (no dependencies needed):
+
+```sh
+node smoke-test/privacy.selftest.mjs
+node smoke-test/privacy-wire.selftest.mjs   # simulated SDK frames
+node smoke-test/patch-privacy.selftest.mjs  # stand-in bundle
+node smoke-test/log-format.selftest.mjs
+```

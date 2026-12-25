@@ -5,11 +5,12 @@ import {
   isBoxSeparator,
   stripAnsi,
   stripBoxBorder,
-} from './log-format.js?v=10';
-import { buildRouteTrace, routeWindow } from './route-trace.js?v=10';
-import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
+} from './log-format.js?v=13';
+import { buildRouteTrace, routeWindow } from './route-trace.js?v=13';
+import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=13';
 
 (() => {
+  const privacy = globalThis.PageSpyPrivacyCore;
   const logs = [];
   const textLimit = 12000;
   const MAX_ENTRIES = 2000;
@@ -131,7 +132,31 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
     } catch (e) {}
   };
 
+  const BODY_FLAGS = {
+    requestBody: 'requestTruncated',
+    responseBody: 'responseTruncated',
+  };
+  const hideEntry = (entry) => {
+    if (!entry || entry.section !== 'network') return privacy.redact(entry);
+    const rest = { ...entry };
+    Object.keys(BODY_FLAGS).forEach((key) => delete rest[key]);
+    const out = privacy.redact(rest);
+    Object.entries(BODY_FLAGS).forEach(([key, flag]) => {
+      if (!(key in entry)) return;
+      if (entry[flag]) {
+        out[key] = privacy.redact(entry[key]);
+        return;
+      }
+      const cut = privacy.body(entry[key], entry.url);
+      out[key] = cut.body;
+      if (cut.truncated) out[flag] = cut.truncated;
+    });
+    return out;
+  };
+
   const record = (entry) => {
+    // The policy request is ours, not the app's.
+    if (String(entry?.url || '').includes('/api/v1/privacy-policy')) return;
     if (!currentSettings.masterLogs) return;
     if (
       entry.section === 'console' &&
@@ -157,7 +182,7 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
         return;
       }
     }
-    const stored = { time: new Date().toISOString(), ...entry };
+    const stored = { time: new Date().toISOString(), ...hideEntry(entry) };
     logs.push(stored);
     const section = stored.section;
     sectionCounts[section] = (sectionCounts[section] || 0) + 1;
@@ -437,7 +462,9 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
       } catch (error) {}
       let requestBody = '';
       if (typeof init.body === 'string') {
-        try {
+        if (init.body.length > privacy.limitFor(url).max) {
+          requestBody = init.body;
+        } else try {
           requestBody = JSON.parse(init.body);
         } catch (error) {
           requestBody = clip(init.body);
@@ -449,9 +476,14 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
         const response = await originalFetch(...args);
         const contentType = response.headers.get('content-type') || '';
         let responseBody = '';
+        let responseTruncated;
         if (/json|text|javascript|xml|svg/.test(contentType)) {
-          const raw = await response.clone().text();
-          if (contentType.includes('json')) {
+          const limited = await privacy.readBody(response.clone(), url);
+          const raw = limited.body;
+          responseTruncated = limited.truncated || undefined;
+          if (responseTruncated) {
+            responseBody = raw;
+          } else if (contentType.includes('json')) {
             try {
               responseBody = JSON.parse(raw);
             } catch (error) {
@@ -473,6 +505,7 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
           requestHeaders,
           requestBody,
           responseBody,
+          responseTruncated,
         });
         return response;
       } catch (error) {
@@ -593,7 +626,8 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
 
   const snapshot = () => {
     const device = deviceInfo();
-    return {
+    // The viewer and the download both read this, so it is hidden here.
+    return redactSecrets({
       exportedAt: formatTehranDateTime(new Date()),
       deviceId: device.id,
       device,
@@ -618,7 +652,7 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
         screen: device.screen,
         browser: device.browser,
       },
-    };
+    });
   };
 
   const cleanPart = (value, fallback) =>
@@ -2513,6 +2547,7 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
     if (!msg || !currentSettings.masterLogs) return;
     const type = msg.type;
     if (!HARBOR_TYPES.includes(type)) return;
+    msg = privacy.message(msg);
     let json;
     try {
       json = JSON.stringify(msg.data);
@@ -2600,15 +2635,17 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
       type: 'meta',
       timestamp: endTime,
       data: await packData(
-        JSON.stringify({
-          ua: navigator.userAgent,
-          title: document.title,
-          url: window.location.href,
-          startTime,
-          endTime,
-          logTitle: title,
-          remark: note,
-        }),
+        JSON.stringify(
+          privacy.redact({
+            ua: navigator.userAgent,
+            title: document.title,
+            url: window.location.href,
+            startTime,
+            endTime,
+            logTitle: title,
+            remark: note,
+          }),
+        ),
       ),
     });
     const fileName = formatTehranStamp(new Date()) + '.json';
@@ -2626,7 +2663,7 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
       remark: note,
     }).toString();
     return {
-      url: apiBase + '/api/v1/log/upload?' + query,
+      url: privacy.url(apiBase + '/api/v1/log/upload?' + query),
       body,
       count: harbor.length,
     };
@@ -2775,7 +2812,7 @@ import { formatTehranDateTime, formatTehranStamp } from './tehran-time.js?v=10';
   const download = async () => {
     const fileName = await askFileName(defaultFileName());
     if (!fileName) return;
-    saveBlob(fileName, redactSecrets(snapshot()));
+    saveBlob(fileName, snapshot());
   };
 
   const clear = () => {

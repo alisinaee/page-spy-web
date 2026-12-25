@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DEVICE_LOGGER_LOAD = 'if(typeof window.__pageSpyLoadDeviceLogs!=="function"){window.__pageSpyLoadDeviceLogs=function(){if(window.PageSpyClientLogs){try{if(window.PageSpyClientLogs.install)window.PageSpyClientLogs.install()}catch(e){}return Promise.resolve()}if(window.__pageSpyDeviceLoggerPromise)return window.__pageSpyDeviceLoggerPromise;window.__pageSpyDeviceLoggerPromise=new Promise(function(resolve,reject){var src="";var scripts=document.getElementsByTagName("script");for(var i=0;i<scripts.length;i++){var item=scripts[i].src||"";if(item.indexOf("page-spy/index.min.js")!==-1)src=item}var base=src?src.replace(/[^\\/]*$/,""):"";if(!base){reject(new Error("sdk"));return}var el=document.createElement("script");el.type="module";el.src=base+"client-logs.js?v=11";el.onload=function(){try{if(window.PageSpyClientLogs&&window.PageSpyClientLogs.install)window.PageSpyClientLogs.install()}catch(e){}resolve()};el.onerror=function(){reject(new Error("device logger"))};(document.head||document.documentElement).appendChild(el)});return window.__pageSpyDeviceLoggerPromise}}';
+const DEVICE_LOGGER_LOAD = 'if(typeof window.__pageSpyLoadDeviceLogs!=="function"){window.__pageSpyLoadDeviceLogs=function(){if(window.PageSpyClientLogs){try{if(window.PageSpyClientLogs.install)window.PageSpyClientLogs.install()}catch(e){}return Promise.resolve()}if(window.__pageSpyDeviceLoggerPromise)return window.__pageSpyDeviceLoggerPromise;window.__pageSpyDeviceLoggerPromise=new Promise(function(resolve,reject){var src="";var scripts=document.getElementsByTagName("script");for(var i=0;i<scripts.length;i++){var item=scripts[i].src||"";if(item.indexOf("page-spy/index.min.js")!==-1)src=item}var base=src?src.replace(/[^\\/]*$/,""):"";if(!base){reject(new Error("sdk"));return}var el=document.createElement("script");el.type="module";el.src=base+"client-logs.js?v=13";el.onload=function(){try{if(window.PageSpyClientLogs&&window.PageSpyClientLogs.install)window.PageSpyClientLogs.install()}catch(e){}resolve()};el.onerror=function(){reject(new Error("device logger"))};(document.head||document.documentElement).appendChild(el)});return window.__pageSpyDeviceLoggerPromise}}';
 const DEVICE_LOGGER_OPEN = 'var openDeviceLogs=function(){try{if(window.PageSpyClientLogs&&window.PageSpyClientLogs.install)window.PageSpyClientLogs.install()}catch(err){}if(window.PageSpyClientLogs&&window.PageSpyClientLogs.openViewer){window.PageSpyClientLogs.openViewer();return 1}return 0};if(!openDeviceLogs()){' + DEVICE_LOGGER_LOAD + 'window.__pageSpyLoadDeviceLogs().then(function(){if(!openDeviceLogs())Toast.message("On-device log viewer is not on this page")}).catch(function(){Toast.message("On-device log viewer failed to load")})}';
 const DEVICE_LOGGER_OPEN_BROKEN = 'var openDeviceLogs=function(){try{if(window.PageSpyClientLogs&&window.PageSpyClientLogs.install)window.PageSpyClientLogs.install()}catch(err){}if(window.PageSpyClientLogs&&window.PageSpyClientLogs.openViewer){window.PageSpyClientLogs.openViewer();return 1}return 0};if(!openDeviceLogs()){var loadDeviceLogs=window.__pageSpyLoadDeviceLogs;if(typeof loadDeviceLogs==="function"){loadDeviceLogs().then(function(){if(!openDeviceLogs())Toast.message("On-device log viewer is not on this page")}).catch(function(){Toast.message("On-device log viewer failed to load")})}else{Toast.message("On-device log viewer is not on this page")}}';
 
@@ -36,13 +36,54 @@ const DEVICE_DIALOG_EXTRAS_OLD = [
   '_btnSettings.onclick=function(e){e.preventDefault();e.stopPropagation();var apply=function(){if(window.PageSpyClientLogs&&window.PageSpyClientLogs.openSettings)window.PageSpyClientLogs.openSettings()};if(window.PageSpyClientLogs&&window.PageSpyClientLogs.openSettings){apply()}else if(typeof window.__pageSpyLoadDeviceLogs==="function"){window.__pageSpyLoadDeviceLogs().then(apply)}else{Toast.message("On-device log viewer is not on this page")}};',
 ].join('');
 
-const DEVICE_LOGGER_BOOT = ';if(typeof window!=="undefined"&&!window.__pageSpyLoadDeviceLogs){window.__pageSpyLoadDeviceLogs=function(){if(window.PageSpyClientLogs){try{if(window.PageSpyClientLogs.install)window.PageSpyClientLogs.install()}catch(e){}return Promise.resolve()}if(window.__pageSpyDeviceLoggerPromise)return window.__pageSpyDeviceLoggerPromise;window.__pageSpyDeviceLoggerPromise=new Promise(function(resolve,reject){var src="";if(document.currentScript&&document.currentScript.src)src=document.currentScript.src;if(!src){var scripts=document.getElementsByTagName("script");for(var i=0;i<scripts.length;i++){var item=scripts[i].src||"";if(item.indexOf("page-spy/index.min.js")!==-1)src=item}}var base=src?src.replace(/[^/]*$/,""):"";if(!base){reject(new Error("sdk"));return}var el=document.createElement("script");el.type="module";el.src=base+"client-logs.js?v=11";el.onload=function(){try{if(window.PageSpyClientLogs&&window.PageSpyClientLogs.install)window.PageSpyClientLogs.install()}catch(e){}resolve()};el.onerror=function(){reject(new Error("device logger"))};(document.head||document.documentElement).appendChild(el)});return window.__pageSpyDeviceLoggerPromise};window.__pageSpyLoadDeviceLogs()}';
+const DEVICE_LOGGER_BOOT = ';if(typeof window!=="undefined"&&!window.__pageSpyLoadDeviceLogs){window.__pageSpyLoadDeviceLogs=function(){if(window.PageSpyClientLogs){try{if(window.PageSpyClientLogs.install)window.PageSpyClientLogs.install()}catch(e){}return Promise.resolve()}if(window.__pageSpyDeviceLoggerPromise)return window.__pageSpyDeviceLoggerPromise;window.__pageSpyDeviceLoggerPromise=new Promise(function(resolve,reject){var src="";if(document.currentScript&&document.currentScript.src)src=document.currentScript.src;if(!src){var scripts=document.getElementsByTagName("script");for(var i=0;i<scripts.length;i++){var item=scripts[i].src||"";if(item.indexOf("page-spy/index.min.js")!==-1)src=item}}var base=src?src.replace(/[^/]*$/,""):"";if(!base){reject(new Error("sdk"));return}var el=document.createElement("script");el.type="module";el.src=base+"client-logs.js?v=13";el.onload=function(){try{if(window.PageSpyClientLogs&&window.PageSpyClientLogs.install)window.PageSpyClientLogs.install()}catch(e){}resolve()};el.onerror=function(){reject(new Error("device logger"))};(document.head||document.documentElement).appendChild(el)});return window.__pageSpyDeviceLoggerPromise};window.__pageSpyLoadDeviceLogs()}';
+
+const PRIVACY_START = '/*page-spy-privacy:start*/';
+const PRIVACY_END = '/*page-spy-privacy:end*/\n';
+
+// The privacy anchor: the recorder forward that step 8 writes into
+// dispatchEvent. The redaction goes right in front of it.
+const PUBLIC_DATA_SPOT = 'if("public-data"===e)try{window.PageSpyClientLogs';
+const PUBLIC_DATA_HIDE =
+  'if("public-data"===e)try{t=globalThis.PageSpyPrivacyCore.message(t)}catch(_p){t={role:"client",type:t&&t.type,data:"<redacted>"}}';
+
+function expectCount(source, anchor, expected, filePath) {
+  const found = source.split(anchor).length - 1;
+  if (found !== expected) {
+    throw new Error(
+      `privacy anchor ${JSON.stringify(anchor)} found ${found} times, expected ${expected}, in ${filePath}`,
+    );
+  }
+}
+
+// Privacy rules go first in the bundle so they are active before the SDK
+// opens its socket or sends anything.
+function addPrivacy(source, filePath) {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const code = fs.readFileSync(path.join(here, '..', 'smoke-test', 'privacy.js'), 'utf8');
+  const block = `${PRIVACY_START}\n${code};globalThis.PageSpyPrivacyCore.install();\n${PRIVACY_END}`;
+
+  let rest = source;
+  const start = rest.indexOf(PRIVACY_START);
+  if (start >= 0) {
+    expectCount(rest, PRIVACY_END, 1, filePath);
+    rest = rest.slice(0, start) + rest.slice(rest.indexOf(PRIVACY_END) + PRIVACY_END.length);
+  }
+
+  // Recordings, data-harbor and Upload logs all read "public-data".
+  expectCount(rest, PUBLIC_DATA_SPOT, 1, filePath);
+  if (!rest.includes(PUBLIC_DATA_HIDE + PUBLIC_DATA_SPOT)) {
+    rest = rest.replace(PUBLIC_DATA_SPOT, () => PUBLIC_DATA_HIDE + PUBLIC_DATA_SPOT);
+  }
+  expectCount(rest, PUBLIC_DATA_HIDE, 1, filePath);
+  return block + rest;
+}
 
 function publishDeviceLogger(sdkFilePath) {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const root = path.resolve(here, '..');
   const destDir = path.dirname(path.resolve(sdkFilePath));
-  for (const name of ['client-logs.js', 'log-format.js', 'route-trace.js', 'tehran-time.js']) {
+  for (const name of ['client-logs.js', 'log-format.js', 'privacy.js', 'route-trace.js', 'tehran-time.js']) {
     fs.copyFileSync(path.join(root, 'smoke-test', name), path.join(destDir, name));
   }
   console.log(`published device logger to ${destDir}`);
@@ -381,7 +422,7 @@ function patchSdk(filePath) {
   if (next.includes(DEVICE_LOGGER_OPEN_BROKEN)) {
     next = next.replace(DEVICE_LOGGER_OPEN_BROKEN, DEVICE_LOGGER_OPEN);
   }
-  if (!next.includes('base+"client-logs.js?v=11"')) {
+  if (!next.includes('base+"client-logs.js?v=13"')) {
     next += DEVICE_LOGGER_BOOT;
   }
 
@@ -442,7 +483,7 @@ function patchSdk(filePath) {
   const PUBLIC_DATA_ANCHOR = 'dispatchEvent(e,t){var r;["public-data"].includes(e)?';
   const PUBLIC_DATA_FORWARD =
     'dispatchEvent(e,t){var r;if("public-data"===e)try{window.PageSpyClientLogs&&window.PageSpyClientLogs.onPublicData&&window.PageSpyClientLogs.onPublicData(t)}catch(_e){}["public-data"].includes(e)?';
-  if (!next.includes(PUBLIC_DATA_FORWARD)) {
+  if (!next.includes('window.PageSpyClientLogs.onPublicData(t)')) {
     if (!next.includes(PUBLIC_DATA_ANCHOR)) {
       throw new Error(`socketStore.dispatchEvent anchor not found in ${filePath}`);
     }
@@ -484,15 +525,19 @@ function patchSdk(filePath) {
     next = next.replace('e.disableHidden=!0', 'e.disableHidden=!0,' + IDLE_BOOT, 1);
   }
 
+  next = addPrivacy(next, filePath);
+
   if (next !== source) {
     const flushOld =
     'handleFlushBuffer(e){const{latestId:t}=e.source.data,r=this.messages.findIndex(((e,r)=>r>=this.messageHead&&e.content.data.data.id===t));this.messages.slice(r+1).forEach((t=>{const r={type:MESSAGE,content:{data:t.content.data,from:this.socketConnection,to:e.from}};this.send(r,!0)}))}';
   const flushNext =
     'handleFlushBuffer(e){const{latestId:t}=e.source.data,r=this.messages.findIndex(((e,i)=>{try{return i>=this.messageHead&&e.content.data.data.id===t}catch(err){return!1}}));this.messages.slice(r<0?this.messageHead:r+1).forEach((n)=>{try{if(!n||!n.content||!n.content.data)return;this.send({type:MESSAGE,content:{data:n.content.data,from:this.socketConnection,to:e.from}},!0)}catch(err){}})}';
-  if (!next.includes(flushOld)) {
-    throw new Error('SDK buffer flush anchor missing');
+  if (!next.includes(flushNext)) {
+    if (!next.includes(flushOld)) {
+      throw new Error('SDK buffer flush anchor missing');
+    }
+    next = next.replace(flushOld, () => flushNext);
   }
-  next = next.replace(flushOld, flushNext);
 
   fs.writeFileSync(filePath, next);
     console.log(`patched ${filePath}`);

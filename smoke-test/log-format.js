@@ -1,3 +1,9 @@
+// Sets globalThis.PageSpyPrivacyCore: the one set of rules for live logs and
+// exports.
+import './privacy.js?v=13';
+
+const privacy = () => globalThis.PageSpyPrivacyCore;
+
 export const LOST_REQUEST_BODIES = new Set([
   '[object TypedArray]',
   '[object Blob]',
@@ -8,13 +14,6 @@ export const LOST_REQUEST_BODIES = new Set([
 export const shellQuote = (value) =>
   `'${String(value ?? '').replace(/'/g, `'\\''`)}'`;
 
-const SECRET_HEADER_NAMES = new Set([
-  'authorization',
-  'proxy-authorization',
-  'cookie',
-  'set-cookie',
-]);
-
 const HEADER_KEYS = new Set([
   'requestheader',
   'responseheader',
@@ -22,9 +21,8 @@ const HEADER_KEYS = new Set([
   'responseheaders',
 ]);
 
-const isSecretHeaderName = (name) =>
-  typeof name === 'string' &&
-  SECRET_HEADER_NAMES.has(name.trim().toLowerCase());
+const isSecretName = (name) =>
+  typeof name === 'string' && privacy().isSecret(name.trim());
 
 export const fileNameFromPlaceholder = (value) => {
   const text = String(value ?? '');
@@ -80,7 +78,11 @@ export const buildCurlCommand = (row, cookie) => {
   }
 
   const notes = [];
-  if (typeof requestPayload === 'string') {
+  if (row?.requestTruncated) {
+    // Part of a body is never sent as if it were the whole one.
+    const { kept, total } = row.requestTruncated;
+    notes.push(`body incomplete: kept ${kept} of ${total ?? 'unknown'} bytes`);
+  } else if (typeof requestPayload === 'string') {
     if (LOST_REQUEST_BODIES.has(requestPayload)) {
       notes.push(`body not captured: ${requestPayload}`);
     } else if (requestPayload) {
@@ -140,44 +142,55 @@ const redactCookieEntry = (item) => {
 const redactHeaderList = (headers) => {
   if (!Array.isArray(headers)) return headers;
   return headers.map((item) => {
-    if (
-      Array.isArray(item) &&
-      item.length === 2 &&
-      isSecretHeaderName(item[0])
-    ) {
+    if (Array.isArray(item) && item.length === 2 && isSecretName(item[0])) {
       return [item[0], '<redacted>'];
     }
     if (item && typeof item === 'object' && !Array.isArray(item)) {
       const name = item.name || item.key;
-      if (isSecretHeaderName(name) && 'value' in item) {
+      if (isSecretName(name) && 'value' in item) {
         return { ...item, value: '<redacted>' };
       }
     }
-    return item;
+    return privacy().redact(item);
   });
 };
 
+const isBlank = (value) =>
+  value === null ||
+  value === undefined ||
+  value === '' ||
+  typeof value === 'boolean';
+
 export const redactSecrets = (value, seen = new Set()) => {
-  if (value === null || typeof value !== 'object') return value;
+  if (value === null || typeof value !== 'object') {
+    return privacy().redact(value);
+  }
   if (seen.has(value)) return '[Circular]';
   seen.add(value);
   if (Array.isArray(value)) {
-    const list = value.map((item) => redactSecrets(item, seen));
+    const list =
+      value.length === 2 && isSecretName(value[0]) && !isBlank(value[1])
+        ? [value[0], '<redacted>']
+        : value.map((item) => redactSecrets(item, seen));
     seen.delete(value);
     return list;
   }
   const result = {};
+  const label = value.name || value.key;
   Object.entries(value).forEach(([key, item]) => {
     const lower = key.toLowerCase();
     if (HEADER_KEYS.has(lower)) {
       result[key] = redactHeaderList(item);
-      return;
-    }
-    if (lower === 'cookie' || lower === 'cookies') {
+    } else if (lower === 'cookie' || lower === 'cookies') {
       result[key] = redactCookieValue(item);
-      return;
+    } else if (
+      !isBlank(item) &&
+      (isSecretName(key) || (key === 'value' && isSecretName(label)))
+    ) {
+      result[key] = '<redacted>';
+    } else {
+      result[key] = redactSecrets(item, seen);
     }
-    result[key] = redactSecrets(item, seen);
   });
   seen.delete(value);
   return result;

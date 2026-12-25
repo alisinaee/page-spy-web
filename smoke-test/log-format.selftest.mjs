@@ -58,9 +58,9 @@ const redacted = redactSecrets({
 });
 assert(redacted.requestHeader[0][1] === '<redacted>', JSON.stringify(redacted));
 assert(redacted.requestHeader[1][1] === 'application/json', JSON.stringify(redacted));
-assert(redacted.response.authorization === 'keep-me', JSON.stringify(redacted));
+assert(redacted.response.authorization === '<redacted>', JSON.stringify(redacted));
 assert(redacted.storage.cookie === '<redacted>', JSON.stringify(redacted));
-assert(redacted.storage.localStorage[0].value === 'keep', JSON.stringify(redacted));
+assert(redacted.storage.localStorage[0].value === '<redacted>', JSON.stringify(redacted));
 
 console.log('log-format self-test ok');
 

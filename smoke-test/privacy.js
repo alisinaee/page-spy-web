@@ -533,7 +533,8 @@
       }
       if (typeof value === 'string') {
         // Binary and media arrive as data URLs and keep their own cap.
-        if (value.indexOf('data:') === 0) {
+        // An SSE stream also starts with "data:", so match the URL shape.
+        if (/^data:[\w.+\/-]*(?:;[\w.+=-]+)*,/.test(value)) {
           return { body: value, truncated: null };
         }
         return cutText(value, url, false);
