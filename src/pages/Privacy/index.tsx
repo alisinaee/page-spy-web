@@ -4,6 +4,7 @@ import { CircleAlert } from 'lucide-react';
 import { getPrivacyPolicy, savePrivacyPolicy } from '@/apis';
 import { RequestFailed } from '@/apis/RequestFailed';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -50,6 +51,82 @@ const Shell = ({ children }: { children: React.ReactNode }) => {
       </div>
       {children}
     </div>
+  );
+};
+
+interface PatternsCardProps {
+  patterns: string[];
+  disabled: boolean;
+  onToggle: (id: string, on: boolean) => void;
+}
+
+const PatternsCard = ({ patterns, disabled, onToggle }: PatternsCardProps) => {
+  const { t } = useTranslation('translation', { keyPrefix: 'privacy' });
+  const renderRows = (ids: string[], alwaysOn: boolean) =>
+    ids.map((id) => {
+      const name = t(`pattern-${id}`);
+      const checked = patterns.includes(id);
+      return (
+        <label
+          key={id}
+          className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm"
+        >
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <span>{name}</span>
+            {alwaysOn && (
+              <Badge variant="secondary" className="gap-1.5 font-normal">
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 shrink-0 rounded-full bg-success"
+                />
+                {t('pattern-default-badge')}
+              </Badge>
+            )}
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            {alwaysOn && (
+              <span
+                aria-hidden="true"
+                className="text-xs text-muted-foreground"
+              >
+                {checked ? t('pattern-enforced') : t('pattern-enforce')}
+              </span>
+            )}
+            <Switch
+              checked={checked}
+              disabled={disabled}
+              aria-label={
+                alwaysOn ? t('pattern-enforce-aria', { name })! : undefined
+              }
+              onCheckedChange={(on) => onToggle(id, on)}
+            />
+          </span>
+        </label>
+      );
+    });
+
+  return (
+    <Card className="gap-3 p-4">
+      <h2 className="m-0 text-base font-semibold">{t('patterns')}</h2>
+      <div className="flex flex-col gap-1">
+        <h3 className="m-0 text-sm font-medium">
+          {t('patterns-default-title')}
+        </h3>
+        <p className="m-0 mb-1 text-sm text-muted-foreground">
+          {t('patterns-default')}
+        </p>
+        {renderRows(DEFAULT_PATTERNS, true)}
+      </div>
+      <div className="flex flex-col gap-1 border-t border-border pt-3">
+        <h3 className="m-0 text-sm font-medium">
+          {t('patterns-optional-title')}
+        </h3>
+        <p className="m-0 mb-1 text-sm text-muted-foreground">
+          {t('patterns-optional')}
+        </p>
+        {renderRows(OPTIONAL_PATTERNS, false)}
+      </div>
+    </Card>
   );
 };
 
@@ -195,26 +272,12 @@ const Privacy = () => {
     }
   };
 
-  const patternRows = (ids: string[]) =>
-    ids.map((id) => (
-      <label
-        key={id}
-        className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm"
-      >
-        <span>{t(`pattern-${id}`)}</span>
-        <Switch
-          checked={draft.patterns.includes(id)}
-          disabled={disabled}
-          onCheckedChange={(on) =>
-            edit({
-              patterns: on
-                ? [...draft.patterns, id]
-                : draft.patterns.filter((item) => item !== id),
-            })
-          }
-        />
-      </label>
-    ));
+  const togglePattern = (id: string, on: boolean) =>
+    edit({
+      patterns: on
+        ? [...draft.patterns, id]
+        : draft.patterns.filter((item) => item !== id),
+    });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -241,21 +304,11 @@ const Privacy = () => {
               }
             />
           ))}
-          <Card className="gap-3 p-4">
-            <h2 className="m-0 text-base font-semibold">{t('patterns')}</h2>
-            <div>
-              <p className="m-0 text-sm text-muted-foreground">
-                {t('patterns-default')}
-              </p>
-              {patternRows(DEFAULT_PATTERNS)}
-            </div>
-            <div className="border-t border-border pt-3">
-              <p className="m-0 text-sm text-muted-foreground">
-                {t('patterns-optional')}
-              </p>
-              {patternRows(OPTIONAL_PATTERNS)}
-            </div>
-          </Card>
+          <PatternsCard
+            patterns={draft.patterns}
+            disabled={disabled}
+            onToggle={togglePattern}
+          />
           <Card className="gap-3 p-4">
             <h2 id="body-title" className="m-0 text-base font-semibold">
               {t('body')}

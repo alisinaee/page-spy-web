@@ -81,6 +81,21 @@ export interface BodyCut {
   total: number | null;
 }
 
+const formatDataUrlLog = (response: string): string | null => {
+  const mime = dataUrlParts(response)?.mime || '';
+  if (isMediaMime(mime)) return `[${mime}]`;
+  const decoded = decodeDataUrl(response);
+  if (decoded && isTextLike(decoded.mime, decoded.text)) {
+    const trimmed = decoded.text.trim();
+    try {
+      return JSON.stringify(JSON.parse(trimmed), null, 2);
+    } catch (error) {
+      return decoded.text;
+    }
+  }
+  return mime ? `[${mime}]` : null;
+};
+
 export const responseLogText = (
   response: unknown,
   responseReason?: string | null,
@@ -94,18 +109,8 @@ export const responseLogText = (
     return `# body incomplete: ${cut}${start ? `\n${start}` : ''}`;
   }
   if (typeof response === 'string' && response.startsWith('data:')) {
-    const mime = dataUrlParts(response)?.mime || '';
-    if (isMediaMime(mime)) return `[${mime}]`;
-    const decoded = decodeDataUrl(response);
-    if (decoded && isTextLike(decoded.mime, decoded.text)) {
-      const trimmed = decoded.text.trim();
-      try {
-        return JSON.stringify(JSON.parse(trimmed), null, 2);
-      } catch (error) {
-        return decoded.text;
-      }
-    }
-    if (mime) return `[${mime}]`;
+    const formatted = formatDataUrlLog(response);
+    if (formatted !== null) return formatted;
   }
   const summary = parseMediaSummary(response);
   if (summary) {
